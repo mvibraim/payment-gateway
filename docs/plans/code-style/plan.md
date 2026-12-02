@@ -36,7 +36,7 @@ These items are added by this plan, approved by the engineer on 2026-12-02. No s
 
 ## Tasks
 ### S01: Format Java code with Spotless and Palantir Java Format
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** NFR-001, NFR-002, NFR-004; AC-001, AC-003
 - **Depends on:** none
 - **Branch:** `build/code-style-s01-spotless`

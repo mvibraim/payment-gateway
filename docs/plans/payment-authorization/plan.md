@@ -1,7 +1,8 @@
 # Plan: payment-authorization
 
-Approved: 2026-11-24 at commit `222c1263b9e03eae41dee1e88c140a273ff4c5cc`
+Approved: 2026-12-01 at commit `37b4328be0dd06d6df66611fdb76c9b9034baad7`
 Sources: `docs/specs/payment-authorization.md`
+Postman: `postman/payment-gateway.postman_collection.json`
 
 ## Goal
 **Goal:** Deliver the spec's phase 1 (submit, retrieve, validate: FR-001 to FR-004) and then phase 2 (duplicates, unavailable bank, pending, automatic retries, unresolved: FR-005 to FR-011), with the additions below. The gateway is a Java/Spring Boot JSON HTTP API with a SQLite file and an in-process simulated bank, and charges each payment at most once.
@@ -77,7 +78,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 ### S05: Request keys and repeated payments
 - **Status:** `NOT STARTED`
 - **Covers:** FR-005, FR-006, FR-007, FR-013, BR-001, BR-009, BR-010, BR-014; AC-004, AC-005, AC-006, AC-014, AC-016, AC-019
-- **Depends on:** S03, S04
+- **Depends on:** S03, S04, S09
 - **Branch:** `feat/payment-authorization-s05-request-keys`
 - **Scope:** Per ADR-0003 and ADR-0005: required `Idempotency-Key` header, validated with the body fields (FR-013). Add `request_key` and `fingerprint` (HMAC-SHA256 of card number, expiry, amount, currency, keyed by `gateway.fingerprint-secret`) to `payments`, with a unique constraint on (merchant_id, request_key). Record the payment as `in_progress` before calling the bank (no full card number or CVV stored yet; S07 adds them), then set the bank's result. On a key conflict: `in_progress` gives 409 `in_progress`, a different fingerprint gives 409 `key_reused`, a matching one returns 200 with the existing payment without contacting the bank. Simulated bank digit 6 (authorized after `bank.slow-delay`) for the concurrent-duplicate test: two threads call MockMvc at once with the same key. Docs: README request-key behavior, 409 responses, bank digit 6.
 - **Extra checks:** none
@@ -110,11 +111,21 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Extra checks:** none
 - **Commit:** `feat: mark payments unresolved after 10 automatic retries`
 
+### S09: Postman end-to-end collection for the existing payment endpoints
+- **Status:** `NOT STARTED`
+- **Covers:** FR-001, FR-002, FR-003, FR-004, BR-004, BR-005, BR-008, BR-012; AC-001, AC-002, AC-003, AC-012, AC-013, AC-017
+- **Depends on:** S03, S04
+- **Branch:** `test/payment-authorization-s09-postman-collection`
+- **Scope:** Added on 2026-12-01 to backfill the plan's Postman collection for the endpoints S02 to S04 delivered; it runs before S05, and S05 to S08 extend the collection. Create `postman/payment-gateway.postman_collection.json` and the environments `postman/local.postman_environment.json` and `postman/staging.postman_environment.json`, each with an empty `baseUrl` that the engineer fills in. One folder, `Payments`, with a request per endpoint and case: authorized submit and retrieve (AC-001); declined card ending in 1, submit and retrieve (AC-002); past expiry plus JPY returns 422 with both errors and nothing retrievable (AC-003); expiry this month accepted and last month rejected, with dates computed from today's UTC date in pre-request scripts (AC-017); another merchant's payment, an unknown ID and a malformed ID return 404 (AC-013); missing `X-Merchant-Id` returns 400 on POST and GET; malformed JSON returns 422 `body`. Every `pm.test` names its `AC-###`, and every response is checked for no full card number or CVV (AC-012). No API deletes payments (BR-009), so instead of deleting its data each run generates its own `merchantId` and `otherMerchantId` in a collection pre-request script and never sees another run's payments; no secret variables until merchant credentials are specified. Docs: README "End-to-end tests" section (import, set `baseUrl`, run).
+- **Extra checks:** the collection and both environment files parse as JSON (the collection isn't run).
+- **Commit:** `test: add Postman end-to-end collection for payments`
+
 ## Risks
 - SQLite with one connection: a bank call made inside a transaction or while holding the connection would block every other request (ADR-0002). S05's concurrency test catches it.
 - Timing-based tests (slow bank, retries) can be flaky. Tests use short configured intervals and generous Awaitility timeouts.
 - MockMvc runs no servlet container or `/error` page: every error body must come from the `@RestControllerAdvice`, and the real HTTP path is checked only by the S01 and S02 extra checks.
 - Gradle isn't installed: S01 takes the wrapper files from a Spring Initializr project.
+- The Postman collection is never run by the test commands, so it drifts from the API unless every endpoint task updates it.
 - S05 and S07 are the largest tasks and may take longer than ten minutes to review.
 - The simulated bank remembers "unavailable once" only in memory, so a card ending in 2 fails once more after a restart (simulator only).
 - `in_progress` is a status the spec doesn't name; it reuses FR-007's "in progress" wording for a payment retrieved while its first bank call is under way.

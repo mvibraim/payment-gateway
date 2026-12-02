@@ -17,21 +17,21 @@ import org.springframework.test.context.DynamicPropertySource;
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class ApplicationStartsIT {
 
-	@TempDir
-	static Path tempDir;
+    @TempDir
+    static Path tempDir;
 
-	@DynamicPropertySource
-	static void properties(DynamicPropertyRegistry registry) {
-		registry.add("gateway.db.path", () -> tempDir.resolve("nested/test.db").toString());
-	}
+    @DynamicPropertySource
+    static void properties(DynamicPropertyRegistry registry) {
+        registry.add("gateway.db.path", () -> tempDir.resolve("nested/test.db").toString());
+    }
 
-	@Autowired
-	JdbcClient jdbc;
+    @Autowired
+    JdbcClient jdbc;
 
-	@Test
-	void contextStartsAndCreatesTheDatabaseFile() {
-		Integer one = jdbc.sql("SELECT 1").query(Integer.class).single();
-		assertThat(one).isEqualTo(1);
-		assertThat(Files.exists(tempDir.resolve("nested/test.db"))).isTrue();
-	}
+    @Test
+    void contextStartsAndCreatesTheDatabaseFile() {
+        Integer one = jdbc.sql("SELECT 1").query(Integer.class).single();
+        assertThat(one).isEqualTo(1);
+        assertThat(Files.exists(tempDir.resolve("nested/test.db"))).isTrue();
+    }
 }

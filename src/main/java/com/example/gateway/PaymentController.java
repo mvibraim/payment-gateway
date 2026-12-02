@@ -15,43 +15,44 @@ import org.springframework.web.bind.annotation.RestController;
 @RestController
 class PaymentController {
 
-	private final PaymentService service;
-	private final PaymentValidator validator;
+    private final PaymentService service;
+    private final PaymentValidator validator;
 
-	PaymentController(PaymentService service, PaymentValidator validator) {
-		this.service = service;
-		this.validator = validator;
-	}
+    PaymentController(PaymentService service, PaymentValidator validator) {
+        this.service = service;
+        this.validator = validator;
+    }
 
-	@PostMapping("/payments")
-	ResponseEntity<Payment> submit(@RequestHeader(value = "X-Merchant-Id", required = false) String merchantId,
-			@RequestBody PaymentRequest request) {
-		requireMerchant(merchantId);
-		List<FieldError> errors = validator.validate(request);
-		if (!errors.isEmpty()) {
-			throw new ValidationException(errors);
-		}
-		return ResponseEntity.status(HttpStatus.CREATED).body(service.submit(merchantId, request));
-	}
+    @PostMapping("/payments")
+    ResponseEntity<Payment> submit(
+            @RequestHeader(value = "X-Merchant-Id", required = false) String merchantId,
+            @RequestBody PaymentRequest request) {
+        requireMerchant(merchantId);
+        List<FieldError> errors = validator.validate(request);
+        if (!errors.isEmpty()) {
+            throw new ValidationException(errors);
+        }
+        return ResponseEntity.status(HttpStatus.CREATED).body(service.submit(merchantId, request));
+    }
 
-	@GetMapping("/payments/{id}")
-	Payment retrieve(@RequestHeader(value = "X-Merchant-Id", required = false) String merchantId,
-			@PathVariable String id) {
-		requireMerchant(merchantId);
-		return parseId(id).flatMap(uuid -> service.find(merchantId, uuid)).orElseThrow(PaymentNotFoundException::new);
-	}
+    @GetMapping("/payments/{id}")
+    Payment retrieve(
+            @RequestHeader(value = "X-Merchant-Id", required = false) String merchantId, @PathVariable String id) {
+        requireMerchant(merchantId);
+        return parseId(id).flatMap(uuid -> service.find(merchantId, uuid)).orElseThrow(PaymentNotFoundException::new);
+    }
 
-	private static void requireMerchant(String merchantId) {
-		if (merchantId == null || merchantId.isBlank()) {
-			throw new MissingMerchantException();
-		}
-	}
+    private static void requireMerchant(String merchantId) {
+        if (merchantId == null || merchantId.isBlank()) {
+            throw new MissingMerchantException();
+        }
+    }
 
-	private static Optional<UUID> parseId(String id) {
-		try {
-			return Optional.of(UUID.fromString(id));
-		} catch (IllegalArgumentException e) {
-			return Optional.empty();
-		}
-	}
+    private static Optional<UUID> parseId(String id) {
+        try {
+            return Optional.of(UUID.fromString(id));
+        } catch (IllegalArgumentException e) {
+            return Optional.empty();
+        }
+    }
 }

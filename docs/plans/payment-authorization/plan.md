@@ -112,7 +112,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `feat: mark payments unresolved after 10 automatic retries`
 
 ### S09: Postman end-to-end collection for the existing payment endpoints
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** FR-001, FR-002, FR-003, FR-004, BR-004, BR-005, BR-008, BR-012; AC-001, AC-002, AC-003, AC-012, AC-013, AC-017
 - **Depends on:** S03, S04
 - **Branch:** `test/payment-authorization-s09-postman-collection`

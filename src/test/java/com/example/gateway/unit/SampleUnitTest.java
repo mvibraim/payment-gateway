@@ -6,8 +6,8 @@ import org.junit.jupiter.api.Test;
 
 class SampleUnitTest {
 
-	@Test
-	void unitSuiteRunsWithoutSpring() {
-		assertEquals(4, 2 + 2);
-	}
+    @Test
+    void unitSuiteRunsWithoutSpring() {
+        assertEquals(4, 2 + 2);
+    }
 }

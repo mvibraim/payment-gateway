@@ -12,25 +12,26 @@ import org.springframework.web.bind.annotation.RestControllerAdvice;
 @RestControllerAdvice
 class ApiExceptionHandler {
 
-	@ExceptionHandler(MissingMerchantException.class)
-	ResponseEntity<Map<String, String>> missingMerchant() {
-		return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", "missing_merchant_id"));
-	}
+    @ExceptionHandler(MissingMerchantException.class)
+    ResponseEntity<Map<String, String>> missingMerchant() {
+        return ResponseEntity.status(HttpStatus.BAD_REQUEST).body(Map.of("error", "missing_merchant_id"));
+    }
 
-	@ExceptionHandler(PaymentNotFoundException.class)
-	ResponseEntity<Map<String, String>> notFound() {
-		return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "not_found"));
-	}
+    @ExceptionHandler(PaymentNotFoundException.class)
+    ResponseEntity<Map<String, String>> notFound() {
+        return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "not_found"));
+    }
 
-	@ExceptionHandler(ValidationException.class)
-	ResponseEntity<Map<String, List<FieldError>>> invalid(ValidationException e) {
-		return ResponseEntity.unprocessableContent().body(Map.of("errors", e.errors()));
-	}
+    @ExceptionHandler(ValidationException.class)
+    ResponseEntity<Map<String, List<FieldError>>> invalid(ValidationException e) {
+        return ResponseEntity.unprocessableContent().body(Map.of("errors", e.errors()));
+    }
 
-	/** Malformed JSON or a value of the wrong type is a validation failure too (FR-004). */
-	@ExceptionHandler(HttpMessageNotReadableException.class)
-	ResponseEntity<Map<String, List<FieldError>>> unreadable() {
-		return ResponseEntity.unprocessableContent()
-				.body(Map.of("errors", List.of(new FieldError("body", "must be valid JSON with correctly typed fields"))));
-	}
+    /** Malformed JSON or a value of the wrong type is a validation failure too (FR-004). */
+    @ExceptionHandler(HttpMessageNotReadableException.class)
+    ResponseEntity<Map<String, List<FieldError>>> unreadable() {
+        return ResponseEntity.unprocessableContent()
+                .body(Map.of(
+                        "errors", List.of(new FieldError("body", "must be valid JSON with correctly typed fields"))));
+    }
 }

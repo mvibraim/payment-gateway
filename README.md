@@ -78,3 +78,13 @@ The bank runs inside the gateway and picks its answer from the card number's las
 |---|---|
 | 1 | Declined |
 | any other | Authorized |
+
+## End-to-end tests
+
+`postman/` holds a Postman collection (`payment-gateway.postman_collection.json`) with a `Payments` folder that checks `POST /payments` and `GET /payments/{id}` against a running gateway, plus two environments (`local` and `staging`). It is not part of the Gradle test commands.
+
+1. Start the gateway (see Run) and import the collection and both environment files into Postman.
+2. Select an environment and set its `baseUrl`, for example `http://localhost:8080`.
+3. Run the collection with the Collection Runner, in order. Every `pm.test` names the acceptance criterion it checks.
+
+No API deletes payments, so each run generates its own merchant IDs and never sees another run's data. The collection needs no secrets yet.

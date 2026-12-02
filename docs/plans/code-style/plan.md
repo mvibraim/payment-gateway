@@ -54,7 +54,7 @@ These items are added by this plan, approved by the engineer on 2026-12-02. No s
   3. `chore: skip the formatting commit in git blame` (`.git-blame-ignore-revs`)
 
 ### S02: Check Java code with Checkstyle
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** NFR-003; AC-002
 - **Depends on:** S01
 - **Branch:** `build/code-style-s02-checkstyle`

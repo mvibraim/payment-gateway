@@ -25,9 +25,10 @@ The database file path is `gateway.db.path` (default `data/payment-gateway.db`);
 |---|---|
 | `./gradlew test` | Unit tests (`src/test/java/com/example/gateway/unit`), without Spring |
 | `./gradlew integrationTest` | Integration tests (`src/test/java/com/example/gateway/integration`): full application on a SQLite file in a temporary folder |
-| `./gradlew build` | Compiles with `-Xlint:all -Werror`, checks formatting (`spotlessCheck`), runs both suites and builds the jar |
+| `./gradlew build` | Compiles with `-Xlint:all -Werror`, checks formatting (`spotlessCheck`) and style (`checkstyleMain`, `checkstyleTest`), runs both suites and builds the jar |
 | `./gradlew spotlessApply` | Rewrites the Java files in place to the project format |
 | `./gradlew spotlessCheck` | Reports unformatted Java files without changing them |
+| `./gradlew checkstyleMain checkstyleTest` | Runs Checkstyle on the main and test sources; reports go to `build/reports/checkstyle/` |
 
 ## Code style
 
@@ -37,6 +38,14 @@ Java files under `src/main/java` and `src/test/java` are formatted by [Palantir 
 - Working copies use LF line endings (`.gitattributes`; `*.bat` keeps CRLF). After pulling this change, refresh the working copy once if files still show CRLF: commit or stash your work, then `git rm --cached -r . && git reset --hard`, or run `./gradlew spotlessApply`.
 - IntelliJ IDEA: install the `palantir-java-format` plugin and enable it in Settings > Tools > palantir-java-format Settings.
 - To hide the formatting commit from `git blame`, run once: `git config blame.ignoreRevsFile .git-blame-ignore-revs`. GitHub applies the file on its own.
+
+### Checkstyle
+
+[Checkstyle](https://checkstyle.org) enforces the rules a formatter can't (no star or unused imports, naming, braces, no empty blocks, and similar), configured in `config/checkstyle/checkstyle.xml`. It has no layout checks, so it never contradicts Spotless. `./gradlew build` fails on any violation; run `./gradlew checkstyleMain checkstyleTest` to check on its own.
+
+- Reports are written to `build/reports/checkstyle/` (`main.html`, `test.html`); the console output names the file and line.
+- To suppress a one-off finding, annotate the code: `@SuppressWarnings("checkstyle:AvoidStarImport")` (use the check's name). Prefer fixing the code.
+- IntelliJ IDEA: install the Checkstyle-IDEA plugin and point it at `config/checkstyle/checkstyle.xml`.
 
 ## API
 

@@ -6,7 +6,6 @@
         "hooks": [
           {
             "type": "command",
-            "if": "Edit(*.java)|Write(*.java)",
             "command": "bash \"$CLAUDE_PROJECT_DIR/.claude/hooks/format-java.sh\""
           }
         ]

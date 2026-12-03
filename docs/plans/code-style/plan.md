@@ -78,7 +78,7 @@ These items are added by this plan, approved by the engineer on 2026-12-02. No s
 - **Commit:** `build: check Java code with Checkstyle`
 
 ### S03: Format Java files as Claude Code writes them
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** NFR-005; AC-004
 - **Depends on:** S01
 - **Branch:** `build/code-style-s03-claude-hook`

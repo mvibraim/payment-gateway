@@ -37,6 +37,7 @@ Java files under `src/main/java` and `src/test/java` are formatted by [Palantir 
 - `./gradlew spotlessApply` fixes every file in place; `./gradlew spotlessCheck` only reports.
 - Working copies use LF line endings (`.gitattributes`; `*.bat` keeps CRLF). After pulling this change, refresh the working copy once if files still show CRLF: commit or stash your work, then `git rm --cached -r . && git reset --hard`, or run `./gradlew spotlessApply`.
 - IntelliJ IDEA: install the `palantir-java-format` plugin and enable it in Settings > Tools > palantir-java-format Settings.
+- Claude Code formats each `.java` file it writes or edits: a shared `PostToolUse` hook in `.claude/settings.json` runs `.claude/hooks/format-java.sh`, which calls `./gradlew spotlessApply -PspotlessIdeHook=<file>` for that file only. It needs a Bash on the PATH (Git Bash on Windows).
 - To hide the formatting commit from `git blame`, run once: `git config blame.ignoreRevsFile .git-blame-ignore-revs`. GitHub applies the file on its own.
 
 ### Checkstyle

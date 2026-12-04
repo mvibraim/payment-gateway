@@ -94,7 +94,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `feat: report an unavailable bank as a retryable failure`
 
 ### S07: Pending payments and automatic retries
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** FR-009, FR-010 (without the retry limit), FR-012, BR-001, BR-002, BR-006 (definite-answer part), BR-013, NFR-002, NFR-003; AC-008, AC-009, AC-010, AC-015, AC-018 (definite-answer part)
 - **Depends on:** S06
 - **Branch:** `feat/payment-authorization-s07-pending-retries`

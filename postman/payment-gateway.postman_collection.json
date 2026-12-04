@@ -1301,6 +1301,284 @@
           }
         }
       ]
+    },
+    {
+      "name": "Pending payments",
+      "item": [
+        {
+          "name": "Submit payment whose bank reply is lost (card ending in 3)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A fresh key per run, so a rerun never repeats an earlier run's payments.",
+                  "const run = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);",
+                  "pm.collectionVariables.set('keyLost', 'e2e-lost-' + run);",
+                  "pm.collectionVariables.set('keyNever', 'e2e-never-' + run);",
+                  "pm.collectionVariables.set('expiryMonth', 12);",
+                  "pm.collectionVariables.set('expiryYear', new Date().getUTCFullYear() + 2);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('AC-008: returns 202 and a pending payment, never declined', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(json.status).to.eql('pending');",
+                  "});",
+                  "pm.collectionVariables.set('lostId', json.id);",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include('4242424242424243');",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyLost}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424243\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Submit payment the bank never received (card ending in 4)",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('AC-009: returns 202 and a pending payment', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(json.status).to.eql('pending');",
+                  "});",
+                  "pm.collectionVariables.set('neverId', json.id);",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include('4242424242424244');",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyNever}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424244\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Repeat the key while the payment is pending",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('AC-010: the repeat returns 200 and the same payment, not a second charge', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.id).to.eql(pm.collectionVariables.get('lostId'));",
+                  "  pm.expect(json.status).to.be.oneOf(['pending', 'authorized']);",
+                  "});",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include('4242424242424243');",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyLost}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424243\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Lost reply: authorized after the automatic retry",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// Wait for the gateway's automatic retry (gateway.retry.interval, 5 seconds by default) with a pause of 7 seconds. Raise it if you set a longer interval.",
+                  "setTimeout(function () {}, 7000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AC-008: authorized after the automatic retry', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('authorized');",
+                  "});",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include('4242424242424243');",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/{{lostId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "{{lostId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Never received: authorized after the automatic retry",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AC-009: authorized after the automatic retry', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('authorized');",
+                  "});",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include('4242424242424244');",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/{{neverId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "{{neverId}}"
+              ]
+            }
+          }
+        }
+      ]
     }
   ],
   "variable": [

@@ -87,7 +87,7 @@ The schema is applied with `CREATE TABLE IF NOT EXISTS` and has no migrations, s
 
 #### Pending payments
 
-If the bank may have processed a payment but no answer came back (the outcome is unknown), the payment is recorded as `pending` and returned with `202`. It is never reported as declined: a payment is `declined` only when the bank declined it.
+If the bank may have processed a payment but no answer came back (the outcome is unknown), the payment is recorded as `pending` and returned with `202`. An unexpected error from the bank is treated the same way, as an unknown outcome. It is never reported as declined: a payment is `declined` only when the bank declined it.
 
 The gateway re-sends each pending payment to the bank as the same request (same payment ID, so the bank never charges twice) until the bank gives a definite answer, then sets `authorized` or `declined`. Retrieve the payment to see the result. A job runs the retries every `gateway.retry.interval` (default `5s`; for example `--gateway.retry.interval=30s`), and each automatic retry is counted. This state is kept in the database, so retries continue after a restart: a payment a stopped gateway left mid-request (`in_progress`) is treated as pending when the gateway starts, and every pending payment is retried right away rather than waiting out its interval.
 

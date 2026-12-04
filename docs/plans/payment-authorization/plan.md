@@ -133,7 +133,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `fix: resume left-over payments before accepting requests`
 
 ### S11: Treat an unexpected bank error as an unknown outcome
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** FR-007, FR-010, FR-011, BR-002, BR-006, BR-015; AC-020
 - **Depends on:** S10 (both change `PendingPaymentRetrier`)
 - **Branch:** `fix/payment-authorization-s11-unexpected-bank-errors`

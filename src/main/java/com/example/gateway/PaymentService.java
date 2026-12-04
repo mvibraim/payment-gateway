@@ -5,11 +5,15 @@ import java.time.Duration;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.UUID;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 
 @Service
 class PaymentService {
+
+    private static final Logger LOG = LoggerFactory.getLogger(PaymentService.class);
 
     /** The payment to return and whether this request created it (201) or repeated a known key (200). */
     record Outcome(Payment payment, boolean created) {}
@@ -37,7 +41,7 @@ class PaymentService {
      * Records the payment as {@code in_progress} with its full card number and CVV, calls the bank, then sets its
      * result and discards the card data (ADR-0005, BR-006, BR-013). If the bank is unavailable the record is deleted
      * and the exception propagates (FR-008, BR-011). If no reply comes back the payment becomes {@code pending} and
-     * the retry job takes over (FR-009). The insert is the
+     * the retry job takes over (FR-009); so does any other bank exception (BR-015). The insert is the
      * only step that decides who owns the request key, so a duplicate never reaches the bank (BR-001, FR-007). The
      * bank call is outside any transaction (ADR-0002).
      */
@@ -62,6 +66,11 @@ class PaymentService {
             throw e;
         } catch (BankNoReplyException e) {
             // FR-009: the bank may have charged, so this is never a decline (BR-002). Keep the card data for the retry.
+            payments.markPending(id, Instant.now(clock).plus(retryInterval));
+            return new Outcome(withStatus(recorded, "pending"), true);
+        } catch (RuntimeException e) {
+            // BR-015: any other failure is an unknown outcome too, never a decline (BR-002). Log the ID only (BR-005).
+            LOG.error("Unexpected bank error for payment {}; treating it as pending", id, e);
             payments.markPending(id, Instant.now(clock).plus(retryInterval));
             return new Outcome(withStatus(recorded, "pending"), true);
         }

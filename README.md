@@ -65,7 +65,7 @@ Headers: `X-Merchant-Id` (required; a missing or blank value returns `400 {"erro
  "card": {"last4": "4240", "expiryMonth": 12, "expiryYear": 2030}}
 ```
 
-`status` is `authorized`, `declined` or `pending` (see Pending payments). A new payment returns `201`, or `202` if it is pending. The full card number and CVV are never returned.
+`status` is `authorized`, `declined`, `pending` or `unresolved` (see Pending payments and Unresolved payments). A new payment returns `201`, or `202` if it is pending. The full card number and CVV are never returned.
 
 #### Request keys
 
@@ -91,7 +91,11 @@ If the bank may have processed a payment but no answer came back (the outcome is
 
 The gateway re-sends each pending payment to the bank as the same request (same payment ID, so the bank never charges twice) until the bank gives a definite answer, then sets `authorized` or `declined`. Retrieve the payment to see the result. A job runs the retries every `gateway.retry.interval` (default `5s`; for example `--gateway.retry.interval=30s`), and each automatic retry is counted. This state is kept in the database, so retries continue after a restart: a payment a stopped gateway left mid-request (`in_progress`) is treated as pending when the gateway starts, and every pending payment is retried right away rather than waiting out its interval.
 
-The full card number and CVV are needed for a retry, so they stay in the database while a payment is `in_progress` or `pending` and are discarded as soon as the payment gets a definite answer, leaving only the last four digits. Retries have no limit yet.
+The full card number and CVV are needed for a retry, so they stay in the database while a payment is `in_progress` or `pending` and are discarded as soon as the payment gets a definite answer, leaving only the last four digits. The same goes for a payment that becomes `unresolved`.
+
+#### Unresolved payments
+
+The gateway stops after 10 automatic retries: the original attempt plus 10 retries is 11 requests to the bank in all. If the 10th retry also gets no definite answer, the payment becomes `unresolved`, a final status. It is never reported as `declined`, because the bank never declined it, and no further retries are sent. Its full card number and CVV are discarded, leaving the last four digits. A repeat with the same key returns `200` with the same payment and `status` `unresolved`, and doesn't contact the bank. Settling an unresolved payment with the bank happens outside the gateway.
 
 #### Bank unavailable
 
@@ -131,12 +135,13 @@ The bank runs inside the gateway and picks its answer from the card number's las
 | 2 | Unavailable the first time the bank sees that card number (remembered in memory, so it fails once more after a restart), then authorized |
 | 3 | Charges the card, but the reply is lost the first time (the payment becomes pending); the retry gets "authorized" and the card is charged once |
 | 4 | Never receives the first attempt (no charge, no reply, so the payment becomes pending; remembered in the database, so a restart doesn't repeat it); the retry is authorized |
+| 5 | Never answers, on every attempt (no charge, no reply): the payment becomes pending, and after 10 automatic retries it is `unresolved` |
 | 6 | Authorized after a delay (`bank.slow-delay`, default `2s`), to test a repeat that arrives while the original is processing |
 | any other | Authorized |
 
 ## End-to-end tests
 
-`postman/` holds a Postman collection (`payment-gateway.postman_collection.json`) with the folders `Payments`, `Request keys` and `Pending payments`, which check `POST /payments` and `GET /payments/{id}` against a running gateway, plus two environments (`local` and `staging`). It is not part of the Gradle test commands.
+`postman/` holds a Postman collection (`payment-gateway.postman_collection.json`) with the folders `Payments`, `Request keys` and `Pending payments` (which also covers unresolved payments, and waits about a minute for the retries), which check `POST /payments` and `GET /payments/{id}` against a running gateway, plus two environments (`local` and `staging`). It is not part of the Gradle test commands.
 
 1. Start the gateway (see Run) and import the collection and both environment files into Postman.
 2. Select an environment and set its `baseUrl`, for example `http://localhost:8080`.

@@ -103,7 +103,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `feat: retry pending payments automatically`
 
 ### S08: Unresolved after 10 retries
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** FR-011, FR-010 (retry limit), BR-002, BR-006, BR-013; AC-011, AC-018
 - **Depends on:** S07
 - **Branch:** `feat/payment-authorization-s08-unresolved`

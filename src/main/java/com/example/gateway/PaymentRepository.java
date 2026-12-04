@@ -22,7 +22,7 @@ class PaymentRepository {
     record Keyed(Payment payment, String fingerprint) {}
 
     /** A pending payment due for an automatic retry, with the card data the retry needs (ADR-0005). */
-    record Due(UUID id, String cardNumber, long amount, String currency) {}
+    record Due(UUID id, String cardNumber, long amount, String currency, int retries) {}
 
     /**
      * Records a new payment, or does nothing if the merchant already used the request key. The unique constraint on
@@ -86,10 +86,21 @@ class PaymentRepository {
                 .update();
     }
 
+    /**
+     * Counts the last automatic retry and gives up: the payment becomes {@code unresolved}, a final status, and its
+     * full card number and CVV are discarded (FR-011, BR-006, BR-013).
+     */
+    void markUnresolved(UUID id) {
+        jdbc.sql("""
+					UPDATE payments SET status = 'unresolved', retries = retries + 1, card_number = NULL, cvv = NULL,
+					                    next_attempt_at = NULL WHERE id = ?
+					""").param(id.toString()).update();
+    }
+
     /** Pending payments whose next attempt is due, oldest first. */
     List<Due> findDue(Instant now) {
         return jdbc.sql("""
-				SELECT id, card_number, amount, currency FROM payments
+				SELECT id, card_number, amount, currency, retries FROM payments
 				WHERE status = 'pending' AND next_attempt_at <= ? ORDER BY next_attempt_at
 				""")
                 .param(now.toString())
@@ -97,7 +108,8 @@ class PaymentRepository {
                         UUID.fromString(rs.getString("id")),
                         rs.getString("card_number"),
                         rs.getLong("amount"),
-                        rs.getString("currency")))
+                        rs.getString("currency"),
+                        rs.getInt("retries")))
                 .list();
     }
 

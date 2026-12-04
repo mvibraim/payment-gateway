@@ -13,8 +13,9 @@ import org.springframework.stereotype.Component;
  * In-process simulated bank (ADR-0004). The card number's last digit picks the outcome: 1 is declined, 2 is
  * unavailable the first time the bank sees the card number (kept in memory only) and authorized afterwards, 6 is
  * authorized after the delay {@code bank.slow-delay}, 3 charges but loses its reply the first time, 4 never receives
- * the first attempt (remembered in the database, so it survives a restart), and anything else is authorized. Requests are recorded by payment ID so a repeat returns the
- * original result without charging again. An unavailable bank and a request it never received record nothing.
+ * the first attempt (remembered in the database, so it survives a restart), 5 never answers (no charge, no record, every
+ * attempt), and anything else is authorized. Requests are recorded by payment ID so a repeat returns the original
+ * result without charging again. An unavailable bank and a request it never received record nothing.
  */
 @Component
 public class SimulatedBank implements Bank {
@@ -49,6 +50,9 @@ public class SimulatedBank implements Bank {
         }
         if (cardNumber.endsWith("2") && turnedAway.add(cardNumber)) {
             throw new BankUnavailableException();
+        }
+        if (cardNumber.endsWith("5")) {
+            throw new BankNoReplyException(); // never answers, on every attempt: the gateway gives up (ADR-0004)
         }
         if (cardNumber.endsWith("4") && firstAttempt(id)) {
             throw new BankNoReplyException(); // never received: no charge, no record (ADR-0004)

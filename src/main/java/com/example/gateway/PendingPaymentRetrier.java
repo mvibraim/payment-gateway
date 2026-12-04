@@ -5,6 +5,7 @@ import java.time.Duration;
 import java.time.Instant;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.beans.factory.SmartInitializingSingleton;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.scheduling.annotation.EnableScheduling;
 import org.springframework.scheduling.annotation.Scheduled;
@@ -12,13 +13,16 @@ import org.springframework.stereotype.Component;
 
 /**
  * Re-sends pending payments to the bank as the same request, at a fixed interval, until it gives a definite answer
- * or the 10th retry fails and the payment becomes unresolved (FR-009 to FR-011, NFR-003, ADR-0005). The state lives in the database, so retries resume after a restart (FR-012): at
- * startup, the job turns a payment left {@code in_progress} by a stopped process into a pending one. The bank is called
- * with no transaction and no connection held (ADR-0002).
+ * or the 10th retry fails and the payment becomes unresolved (FR-009 to FR-011, NFR-003, ADR-0005). The state lives in
+ * the database, so retries resume after a restart (FR-012): once all beans exist, which is after the schema is
+ * applied and before the web server and the scheduler start, a payment left {@code in_progress} by a stopped process
+ * becomes pending. The job itself polls only {@code pending} rows, so it never sends a live {@code in_progress}
+ * payment to the bank a second time (BR-001). The bank is called with no transaction and no connection held
+ * (ADR-0002).
  */
 @Component
 @EnableScheduling
-class PendingPaymentRetrier {
+class PendingPaymentRetrier implements SmartInitializingSingleton {
 
     private static final Logger LOG = LoggerFactory.getLogger(PendingPaymentRetrier.class);
 
@@ -29,9 +33,6 @@ class PendingPaymentRetrier {
     private final PaymentRepository payments;
     private final Clock clock;
     private final Duration interval;
-
-    /** Whether payments left over from a previous run were resumed; touched only by the single scheduler thread. */
-    private boolean resumed;
 
     PendingPaymentRetrier(
             Bank bank,
@@ -46,9 +47,6 @@ class PendingPaymentRetrier {
 
     @Scheduled(fixedDelayString = "${gateway.retry.interval:5s}")
     void retryDuePayments() {
-        if (!resumed) {
-            resumeAtStartup();
-        }
         for (PaymentRepository.Due due : payments.findDue(Instant.now(clock))) {
             try {
                 BankResult result = bank.charge(due.id(), due.cardNumber(), due.amount(), due.currency());
@@ -65,12 +63,13 @@ class PendingPaymentRetrier {
     }
 
     /**
-     * FR-012: a payment a stopped process left in progress is treated as pending, and pending ones are due now. This
-     * runs inside the job, before its first poll, so the database schema exists and no retry goes out before it.
+     * FR-012: a payment a stopped process left in progress is treated as pending, and pending ones are due now. Runs
+     * before the web server accepts requests and before the first poll, so no live payment is mistaken for a
+     * left-over one and no retry goes out before it.
      */
-    private void resumeAtStartup() {
+    @Override
+    public void afterSingletonsInstantiated() {
         int count = payments.resumeAtStartup(Instant.now(clock));
-        resumed = true;
         if (count > 0) {
             LOG.info("Resumed {} payment(s) left over from a previous run", count);
         }

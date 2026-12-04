@@ -124,7 +124,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `test: add Postman end-to-end collection for payments`
 
 ### S10: Resume payments before accepting requests
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** FR-012, BR-001; AC-015, AC-021
 - **Depends on:** none
 - **Branch:** `fix/payment-authorization-s10-startup-resume`

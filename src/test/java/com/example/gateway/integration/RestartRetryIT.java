@@ -3,16 +3,22 @@ package com.example.gateway.integration;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.awaitility.Awaitility.await;
 
+import com.example.gateway.Bank;
+import com.example.gateway.BankNoReplyException;
 import com.example.gateway.PaymentGatewayApplication;
 import java.nio.file.Path;
 import java.time.Duration;
 import java.time.Instant;
 import java.util.Map;
 import java.util.UUID;
+import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.SpringApplication;
 import org.springframework.context.ConfigurableApplicationContext;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Configuration;
+import org.springframework.context.annotation.Primary;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
 /**
@@ -22,6 +28,21 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 class RestartRetryIT {
 
     private static final Duration TIMEOUT = Duration.ofSeconds(15);
+
+    /** Replaces the bank with one that never answers and counts its calls, so the test can count attempts. */
+    @Configuration
+    static class NeverAnswersBank {
+        static final AtomicInteger CALLS = new AtomicInteger();
+
+        @Bean
+        @Primary
+        Bank neverAnswers() {
+            return (UUID paymentId, String cardNumber, long amount, String currency) -> {
+                CALLS.incrementAndGet();
+                throw new BankNoReplyException();
+            };
+        }
+    }
 
     @TempDir
     Path tempDir;
@@ -115,6 +136,47 @@ class RestartRetryIT {
                 assertThat(row.get("card_number")).isNull(); // BR-013
                 assertThat(row.get("cvv")).isNull(); // BR-006
             }
+        }
+    }
+
+    @Test
+    void aRestartKeepsTheSameTenRetryLimit() { // AC-015, FR-011
+        UUID id = UUID.randomUUID();
+        NeverAnswersBank.CALLS.set(0);
+        try (ConfigurableApplicationContext seed = SpringApplication.run(
+                PaymentGatewayApplication.class,
+                "--spring.main.web-application-type=none",
+                "--gateway.db.path=" + tempDir.resolve("limit.db"),
+                "--gateway.retry.interval=1h")) {
+            JdbcClient jdbc = seed.getBean(JdbcClient.class);
+            // Card ending in 5 never gets an answer; 9 retries are already used, so the next one is the 10th.
+            insertPayment(jdbc, id, "pending", "4242424242424245", "123", Instant.now());
+            jdbc.sql("UPDATE payments SET retries = 9 WHERE id = ?")
+                    .param(id.toString())
+                    .update();
+        }
+
+        try (ConfigurableApplicationContext restarted = SpringApplication.run(
+                new Class<?>[] {PaymentGatewayApplication.class, NeverAnswersBank.class}, new String[] {
+                    "--spring.main.web-application-type=none",
+                    "--gateway.db.path=" + tempDir.resolve("limit.db"),
+                    "--gateway.retry.interval=100ms"
+                })) {
+            JdbcClient jdbc = restarted.getBean(JdbcClient.class);
+            await().atMost(TIMEOUT)
+                    .untilAsserted(() -> assertThat(statusOf(jdbc, id)).isEqualTo("unresolved"));
+            // Several more polls: an unresolved payment is final and is not sent again.
+            await().pollDelay(Duration.ofMillis(600))
+                    .atMost(TIMEOUT)
+                    .untilAsserted(
+                            () -> assertThat(NeverAnswersBank.CALLS.get()).isEqualTo(1));
+            Map<String, Object> row = jdbc.sql("SELECT retries, card_number, cvv FROM payments WHERE id = ?")
+                    .param(id.toString())
+                    .query()
+                    .singleRow();
+            assertThat(((Number) row.get("retries")).intValue()).isEqualTo(10);
+            assertThat(row.get("card_number")).isNull(); // BR-013
+            assertThat(row.get("cvv")).isNull(); // BR-006
         }
     }
 }

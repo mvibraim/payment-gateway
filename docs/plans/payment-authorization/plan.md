@@ -172,7 +172,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `fix: count only bank errors as failed retries`
 
 ### S15: Guard resuming at startup with a test
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** FR-012, BR-001; AC-015, AC-021, AC-023
 - **Depends on:** none
 - **Branch:** `test/payment-authorization-s15-startup-resume-order`

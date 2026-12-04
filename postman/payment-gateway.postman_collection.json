@@ -2,7 +2,7 @@
   "info": {
     "_postman_id": "c07af958-be6d-4eca-9612-1b9ffaab0876",
     "name": "Payment gateway",
-    "description": "End-to-end checks for POST /payments and GET /payments/{id}. Set baseUrl in the environment. Each run generates its own merchant IDs; no data is deleted because no API deletes payments (BR-009).",
+    "description": "End-to-end checks for POST /payments (with its Idempotency-Key header) and GET /payments/{id}. Set baseUrl in the environment. Each run generates its own merchant IDs; no data is deleted because no API deletes payments (BR-009).",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
   },
   "item": [
@@ -61,6 +61,10 @@
               {
                 "key": "X-Merchant-Id",
                 "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               },
               {
                 "key": "Content-Type",
@@ -179,6 +183,10 @@
                 "value": "{{merchantId}}"
               },
               {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -288,6 +296,10 @@
                 "value": "{{merchantId}}"
               },
               {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -354,6 +366,10 @@
               {
                 "key": "X-Merchant-Id",
                 "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               },
               {
                 "key": "Content-Type",
@@ -423,6 +439,10 @@
               {
                 "key": "X-Merchant-Id",
                 "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
               },
               {
                 "key": "Content-Type",
@@ -626,6 +646,10 @@
             "method": "POST",
             "header": [
               {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -722,6 +746,10 @@
                 "value": "{{merchantId}}"
               },
               {
+                "key": "Idempotency-Key",
+                "value": "{{$guid}}"
+              },
+              {
                 "key": "Content-Type",
                 "value": "application/json"
               }
@@ -738,6 +766,417 @@
             "body": {
               "mode": "raw",
               "raw": "{\"cardNumber\": "
+            }
+          }
+        }
+      ]
+    },
+    {
+      "name": "Request keys",
+      "item": [
+        {
+          "name": "Submit with a new request key",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A fresh key per run: keys are kept for good (BR-009), so a fixed key would collide with an earlier run.",
+                  "pm.collectionVariables.set('keyK', 'e2e-key-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));",
+                  "pm.collectionVariables.set('expiryMonth', 12);",
+                  "pm.collectionVariables.set('expiryYear', new Date().getUTCFullYear() + 2);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function noSecrets(label) {",
+                  "  const text = pm.response.text();",
+                  "  pm.test('AC-012: ' + label + ' has no full card number or CVV', function () {",
+                  "    pm.expect(text).to.not.include('4242424242424240');",
+                  "    pm.expect(text).to.not.include('\"cvv\"');",
+                  "    pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "  });",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.test('AC-004: the first submit returns 201 and an authorized payment', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.status).to.eql('authorized');",
+                  "});",
+                  "pm.collectionVariables.set('keyedId', json.id);",
+                  "noSecrets('submit response');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyK}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424240\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Repeat with the same key and details",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function noSecrets(label) {",
+                  "  const text = pm.response.text();",
+                  "  pm.test('AC-012: ' + label + ' has no full card number or CVV', function () {",
+                  "    pm.expect(text).to.not.include('4242424242424240');",
+                  "    pm.expect(text).to.not.include('\"cvv\"');",
+                  "    pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "  });",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.test('AC-004: the repeat returns 200 and the original payment', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.id).to.eql(pm.collectionVariables.get('keyedId'));",
+                  "  pm.expect(json.status).to.eql('authorized');",
+                  "});",
+                  "noSecrets('repeat response');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyK}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424240\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Reuse the key with a different amount",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function noSecrets(label) {",
+                  "  const text = pm.response.text();",
+                  "  pm.test('AC-012: ' + label + ' has no full card number or CVV', function () {",
+                  "    pm.expect(text).to.not.include('4242424242424240');",
+                  "    pm.expect(text).to.not.include('\"cvv\"');",
+                  "    pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "  });",
+                  "}",
+                  "",
+                  "pm.test('AC-005: a different amount under the same key returns 409 key_reused', function () {",
+                  "  pm.response.to.have.status(409);",
+                  "  pm.expect(pm.response.json().error).to.eql('key_reused');",
+                  "});",
+                  "noSecrets('key_reused response');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyK}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424240\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 8000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Original payment is unchanged after the rejected reuse",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function noSecrets(label) {",
+                  "  const text = pm.response.text();",
+                  "  pm.test('AC-012: ' + label + ' has no full card number or CVV', function () {",
+                  "    pm.expect(text).to.not.include('4242424242424240');",
+                  "    pm.expect(text).to.not.include('\"cvv\"');",
+                  "    pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "  });",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.test('AC-005: the original payment still has its original amount and status', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.amount).to.eql(5000);",
+                  "  pm.expect(json.status).to.eql('authorized');",
+                  "});",
+                  "noSecrets('retrieve response');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/{{keyedId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "{{keyedId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Repeat with the same key and a different CVV",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function noSecrets(label) {",
+                  "  const text = pm.response.text();",
+                  "  pm.test('AC-012: ' + label + ' has no full card number or CVV', function () {",
+                  "    pm.expect(text).to.not.include('4242424242424240');",
+                  "    pm.expect(text).to.not.include('\"cvv\"');",
+                  "    pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "  });",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.test('AC-019: a different CVV is not a different payment: 200 and the original id', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.id).to.eql(pm.collectionVariables.get('keyedId'));",
+                  "});",
+                  "noSecrets('repeat response');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyK}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424240\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"999\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Same key from another merchant",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function noSecrets(label) {",
+                  "  const text = pm.response.text();",
+                  "  pm.test('AC-012: ' + label + ' has no full card number or CVV', function () {",
+                  "    pm.expect(text).to.not.include('4242424242424240');",
+                  "    pm.expect(text).to.not.include('\"cvv\"');",
+                  "    pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "  });",
+                  "}",
+                  "",
+                  "const json = pm.response.json();",
+                  "pm.test('AC-014: the other merchant gets its own payment', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(json.id).to.not.eql(pm.collectionVariables.get('keyedId'));",
+                  "  pm.expect(json.status).to.eql('authorized');",
+                  "});",
+                  "noSecrets('other merchant response');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{otherMerchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyK}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424240\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Missing request key and a 2-digit CVV",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "function noSecrets(label) {",
+                  "  const text = pm.response.text();",
+                  "  pm.test('AC-012: ' + label + ' has no full card number or CVV', function () {",
+                  "    pm.expect(text).to.not.include('4242424242424240');",
+                  "    pm.expect(text).to.not.include('\"cvv\"');",
+                  "    pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "  });",
+                  "}",
+                  "",
+                  "pm.test('AC-016: both failures are reported with 422', function () {",
+                  "  pm.response.to.have.status(422);",
+                  "  const fields = pm.response.json().errors.map(e => e.field);",
+                  "  pm.expect(fields).to.have.members(['Idempotency-Key', 'cvv']);",
+                  "});",
+                  "noSecrets('422 response');"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424240\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"12\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
             }
           }
         }

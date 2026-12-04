@@ -9,7 +9,11 @@ CREATE TABLE IF NOT EXISTS payments (
     amount INTEGER NOT NULL,
     currency TEXT NOT NULL,
     status TEXT NOT NULL,
-    created_at TEXT NOT NULL
+    created_at TEXT NOT NULL,
+    request_key TEXT NOT NULL,
+    fingerprint TEXT NOT NULL,
+    -- Request keys are per merchant (BR-010); a simultaneous duplicate fails to insert (ADR-0005).
+    UNIQUE (merchant_id, request_key)
 );
 
 -- The simulated bank's own record of requests and charges (ADR-0004). Gateway code never reads it.

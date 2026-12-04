@@ -1,12 +1,14 @@
 package com.example.gateway;
 
+import java.time.Duration;
 import java.util.UUID;
+import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
  * In-process simulated bank (ADR-0004). The card number's last digit picks the outcome: 1 is declined and
- * anything else is authorized. Requests are recorded by payment ID so a repeat returns the original result
+ * 6 is authorized after the delay {@code bank.slow-delay}, and anything else is authorized. Requests are recorded by payment ID so a repeat returns the original result
  * without charging again.
  */
 @Component
@@ -14,8 +16,11 @@ public class SimulatedBank implements Bank {
 
     private final JdbcClient jdbc;
 
-    SimulatedBank(JdbcClient jdbc) {
+    private final Duration slowDelay;
+
+    SimulatedBank(JdbcClient jdbc, @Value("${bank.slow-delay:2s}") Duration slowDelay) {
         this.jdbc = jdbc;
+        this.slowDelay = slowDelay;
     }
 
     public static BankResult outcomeFor(String cardNumber) {
@@ -35,9 +40,20 @@ public class SimulatedBank implements Bank {
             return BankResult.valueOf(previous);
         }
         BankResult result = outcomeFor(cardNumber);
+        if (cardNumber.endsWith("6")) {
+            pause(); // Holds no connection, so other requests are served meanwhile (ADR-0002).
+        }
         jdbc.sql("INSERT INTO bank_requests (payment_id, amount, currency, result, charged) VALUES (?, ?, ?, ?, ?)")
                 .params(id, amount, currency, result.name().toLowerCase(), result == BankResult.AUTHORIZED ? 1 : 0)
                 .update();
         return result;
+    }
+
+    private void pause() {
+        try {
+            Thread.sleep(slowDelay);
+        } catch (InterruptedException e) {
+            Thread.currentThread().interrupt();
+        }
     }
 }

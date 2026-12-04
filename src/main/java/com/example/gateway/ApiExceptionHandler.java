@@ -22,6 +22,16 @@ class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.NOT_FOUND).body(Map.of("error", "not_found"));
     }
 
+    @ExceptionHandler(KeyReusedException.class)
+    ResponseEntity<Map<String, String>> keyReused() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "key_reused"));
+    }
+
+    @ExceptionHandler(PaymentInProgressException.class)
+    ResponseEntity<Map<String, String>> inProgress() {
+        return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "in_progress"));
+    }
+
     @ExceptionHandler(ValidationException.class)
     ResponseEntity<Map<String, List<FieldError>>> invalid(ValidationException e) {
         return ResponseEntity.unprocessableContent().body(Map.of("errors", e.errors()));

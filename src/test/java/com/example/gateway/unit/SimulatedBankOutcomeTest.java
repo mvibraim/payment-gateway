@@ -19,4 +19,9 @@ class SimulatedBankOutcomeTest {
             assertEquals(BankResult.AUTHORIZED, SimulatedBank.outcomeFor("411111111111111" + digit));
         }
     }
+
+    @Test
+    void lastDigitSixIsAuthorizedAfterADelay() {
+        assertEquals(BankResult.AUTHORIZED, SimulatedBank.outcomeFor("4111111111111116"));
+    }
 }

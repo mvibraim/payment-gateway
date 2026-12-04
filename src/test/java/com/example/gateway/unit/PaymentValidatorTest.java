@@ -73,4 +73,29 @@ class PaymentValidatorTest {
         assertThat(failedFields("4242424242424240", 12, 2030, "123", -1L, "usd"))
                 .containsExactly("amount", "currency");
     }
+
+    private static List<String> failedFieldsWithKey(String key, String cvv) {
+        return VALIDATOR.validate(new PaymentRequest("4242424242424240", 12, 2030, cvv, 5000L, "USD"), key).stream()
+                .map(FieldError::field)
+                .toList();
+    }
+
+    @Test
+    void requestKeyOfOneToTwoHundredFiftyFiveCharactersIsAccepted() {
+        assertThat(failedFieldsWithKey("k", "123")).isEmpty();
+        assertThat(failedFieldsWithKey("k".repeat(255), "123")).isEmpty();
+    }
+
+    @Test
+    void missingEmptyBlankOrTooLongRequestKeyIsRejected() {
+        assertThat(failedFieldsWithKey(null, "123")).containsExactly("Idempotency-Key");
+        assertThat(failedFieldsWithKey("", "123")).containsExactly("Idempotency-Key");
+        assertThat(failedFieldsWithKey("   ", "123")).containsExactly("Idempotency-Key");
+        assertThat(failedFieldsWithKey("k".repeat(256), "123")).containsExactly("Idempotency-Key");
+    }
+
+    @Test
+    void missingRequestKeyIsReportedTogetherWithOtherFailures() {
+        assertThat(failedFieldsWithKey(null, "12")).containsExactly("Idempotency-Key", "cvv");
+    }
 }

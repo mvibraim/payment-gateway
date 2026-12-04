@@ -52,7 +52,7 @@ Java files under `src/main/java` and `src/test/java` are formatted by [Palantir 
 
 ### Submit a payment: `POST /payments`
 
-Headers: `X-Merchant-Id` (required; a missing or blank value returns `400 {"error": "missing_merchant_id"}`) and `Content-Type: application/json`.
+Headers: `X-Merchant-Id` (required; a missing or blank value returns `400 {"error": "missing_merchant_id"}`), `Idempotency-Key` (required, see Request keys) and `Content-Type: application/json`.
 
 ```json
 {"cardNumber": "4242424242424240", "expiryMonth": 12, "expiryYear": 2030, "cvv": "123", "amount": 5000, "currency": "USD"}
@@ -65,7 +65,23 @@ Headers: `X-Merchant-Id` (required; a missing or blank value returns `400 {"erro
  "card": {"last4": "4240", "expiryMonth": 12, "expiryYear": 2030}}
 ```
 
-`status` is `authorized` or `declined`. The full card number and CVV are never stored or returned. Request keys are not enforced yet.
+`status` is `authorized` or `declined`. The full card number and CVV are never stored or returned.
+
+#### Request keys
+
+`Idempotency-Key` is a key you choose for each payment: 1 to 255 characters. A missing, empty or too-long key is a `422` listed together with the other validation failures (field `Idempotency-Key`). Keys are per merchant: two merchants can use the same key for two separate payments, and keys are kept for as long as the payments are.
+
+The payment is recorded as `in_progress` before the bank is called, so a key is used at most once. Sending the same key again returns:
+
+| Situation | Response |
+|---|---|
+| Same card number, expiry, amount and currency (the CVV isn't compared) | `200` with the existing payment; the bank isn't contacted again |
+| Different card number, expiry, amount or currency | `409 {"error": "key_reused"}`; the existing payment is unchanged |
+| The original request is still being processed | `409 {"error": "in_progress"}` |
+
+The key is matched through a fingerprint, an HMAC-SHA256 of the card number, expiry, amount and currency keyed by `gateway.fingerprint-secret`, so the card number isn't stored. The default secret is for local runs only; set your own elsewhere, for example `--gateway.fingerprint-secret=...`.
+
+The schema is applied with `CREATE TABLE IF NOT EXISTS` and has no migrations, so a database file created before request keys existed lacks the new `payments` columns: delete `data/` once.
 
 #### Validation
 
@@ -98,6 +114,7 @@ The bank runs inside the gateway and picks its answer from the card number's las
 | Last digit | Outcome |
 |---|---|
 | 1 | Declined |
+| 6 | Authorized after a delay (`bank.slow-delay`, default `2s`), to test a repeat that arrives while the original is processing |
 | any other | Authorized |
 
 ## End-to-end tests

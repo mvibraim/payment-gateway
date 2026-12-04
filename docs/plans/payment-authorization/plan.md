@@ -76,7 +76,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `feat: reject invalid payments`
 
 ### S05: Request keys and repeated payments
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** FR-005, FR-006, FR-007, FR-013, BR-001, BR-009, BR-010, BR-014; AC-004, AC-005, AC-006, AC-014, AC-016, AC-019
 - **Depends on:** S03, S04, S09
 - **Branch:** `feat/payment-authorization-s05-request-keys`

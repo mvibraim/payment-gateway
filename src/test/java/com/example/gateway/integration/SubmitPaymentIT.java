@@ -50,6 +50,7 @@ class SubmitPaymentIT {
 
     private MvcResult submit(String merchant, String cardNumber) throws Exception {
         return mvc.perform(post("/payments")
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .header("X-Merchant-Id", merchant)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body(cardNumber)))
@@ -59,6 +60,7 @@ class SubmitPaymentIT {
     @Test
     void validPaymentIsAuthorizedAndChargedOnce() throws Exception {
         MvcResult result = mvc.perform(post("/payments")
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .header("X-Merchant-Id", "m-1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body("4242424242424240")))
@@ -86,6 +88,7 @@ class SubmitPaymentIT {
     @Test
     void declinedPaymentIsReportedDeclinedAndNotCharged() throws Exception {
         MvcResult result = mvc.perform(post("/payments")
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .header("X-Merchant-Id", "m-1")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body("4242424242424241")))
@@ -121,7 +124,10 @@ class SubmitPaymentIT {
 
     @Test
     void missingMerchantHeaderIsRejectedWith400() throws Exception {
-        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON).content(body("4242424242424240")))
+        mvc.perform(post("/payments")
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("4242424242424240")))
                 .andExpect(status().isBadRequest())
                 .andExpect(jsonPath("$.error").value("missing_merchant_id"));
     }
@@ -129,6 +135,7 @@ class SubmitPaymentIT {
     @Test
     void blankMerchantHeaderIsRejectedWith400() throws Exception {
         mvc.perform(post("/payments")
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .header("X-Merchant-Id", "  ")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body("4242424242424240")))
@@ -140,7 +147,10 @@ class SubmitPaymentIT {
         int before = jdbc.sql("SELECT count(*) FROM bank_requests")
                 .query(Integer.class)
                 .single();
-        mvc.perform(post("/payments").contentType(MediaType.APPLICATION_JSON).content(body("4242424242424240")))
+        mvc.perform(post("/payments")
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(body("4242424242424240")))
                 .andExpect(status().isBadRequest());
         int after = jdbc.sql("SELECT count(*) FROM bank_requests")
                 .query(Integer.class)

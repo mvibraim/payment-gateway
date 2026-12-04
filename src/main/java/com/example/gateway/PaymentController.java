@@ -34,9 +34,12 @@ class PaymentController {
             throw new ValidationException(errors);
         }
         PaymentService.Outcome outcome = service.submit(merchantId, requestKey, request);
-        // A repeat of a known key returns the existing payment with 200 (FR-005); a new payment is 201.
-        return ResponseEntity.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
-                .body(outcome.payment());
+        // A repeat of a known key returns the existing payment with 200 (FR-005); a new payment is 201, or 202 if the
+        // bank's outcome is unknown and the payment is pending (FR-009, ADR-0003).
+        HttpStatus status = !outcome.created()
+                ? HttpStatus.OK
+                : "pending".equals(outcome.payment().status()) ? HttpStatus.ACCEPTED : HttpStatus.CREATED;
+        return ResponseEntity.status(status).body(outcome.payment());
     }
 
     @GetMapping("/payments/{id}")

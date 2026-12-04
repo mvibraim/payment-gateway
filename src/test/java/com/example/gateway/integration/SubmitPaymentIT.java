@@ -7,7 +7,6 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 import com.jayway.jsonpath.JsonPath;
 import java.nio.file.Path;
-import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import org.junit.jupiter.api.Test;
@@ -106,20 +105,20 @@ class SubmitPaymentIT {
 
     @Test
     void storedPaymentHoldsNoFullCardNumberOrCvv() throws Exception {
-        MvcResult result = submit("m-2", "5555555555554444");
+        MvcResult result = submit("m-2", "5555555555554440");
         String paymentId = JsonPath.read(result.getResponse().getContentAsString(), "$.id");
         Map<String, Object> row = jdbc.sql("SELECT * FROM payments WHERE id = ?")
                 .param(paymentId)
                 .query()
                 .singleRow();
         assertThat(row.get("merchant_id")).isEqualTo("m-2");
-        assertThat(row.get("last4")).isEqualTo("4444");
+        assertThat(row.get("last4")).isEqualTo("4440");
         assertThat(row.values().stream().map(String::valueOf).toList())
-                .noneMatch(v -> v.contains("5555555555554444") || v.equals("123"));
-        List<String> columns = jdbc.sql("SELECT name FROM pragma_table_info('payments')")
-                .query(String.class)
-                .list();
-        assertThat(columns).doesNotContain("card_number", "cvv");
+                .noneMatch(v -> v.contains("5555555555554440") || v.equals("123"));
+        // BR-013: the card_number and cvv columns exist only to hold data while a payment is not final (ADR-0005),
+        // and a definite answer clears them.
+        assertThat(row.get("card_number")).isNull();
+        assertThat(row.get("cvv")).isNull();
     }
 
     @Test

@@ -65,7 +65,7 @@ Headers: `X-Merchant-Id` (required; a missing or blank value returns `400 {"erro
  "card": {"last4": "4240", "expiryMonth": 12, "expiryYear": 2030}}
 ```
 
-`status` is `authorized` or `declined`. The full card number and CVV are never stored or returned.
+`status` is `authorized`, `declined` or `pending` (see Pending payments). A new payment returns `201`, or `202` if it is pending. The full card number and CVV are never returned.
 
 #### Request keys
 
@@ -79,9 +79,19 @@ The payment is recorded as `in_progress` before the bank is called, so a key is 
 | Different card number, expiry, amount or currency | `409 {"error": "key_reused"}`; the existing payment is unchanged |
 | The original request is still being processed | `409 {"error": "in_progress"}` |
 
+A repeat of a pending payment returns `200` with the same payment and `status` `pending`; it doesn't contact the bank.
+
 The key is matched through a fingerprint, an HMAC-SHA256 of the card number, expiry, amount and currency keyed by `gateway.fingerprint-secret`, so the card number isn't stored. The default secret is for local runs only; set your own elsewhere, for example `--gateway.fingerprint-secret=...`.
 
-The schema is applied with `CREATE TABLE IF NOT EXISTS` and has no migrations, so a database file created before request keys existed lacks the new `payments` columns: delete `data/` once.
+The schema is applied with `CREATE TABLE IF NOT EXISTS` and has no migrations, so a database file created before request keys or pending payments existed lacks the new `payments` columns (`request_key`, `fingerprint`, `card_number`, `cvv`, `retries`, `next_attempt_at`): delete `data/` once.
+
+#### Pending payments
+
+If the bank may have processed a payment but no answer came back (the outcome is unknown), the payment is recorded as `pending` and returned with `202`. It is never reported as declined: a payment is `declined` only when the bank declined it.
+
+The gateway re-sends each pending payment to the bank as the same request (same payment ID, so the bank never charges twice) until the bank gives a definite answer, then sets `authorized` or `declined`. Retrieve the payment to see the result. A job runs the retries every `gateway.retry.interval` (default `5s`; for example `--gateway.retry.interval=30s`), and each automatic retry is counted. This state is kept in the database, so retries continue after a restart: a payment a stopped gateway left mid-request (`in_progress`) is treated as pending when the gateway starts, and every pending payment is retried right away rather than waiting out its interval.
+
+The full card number and CVV are needed for a retry, so they stay in the database while a payment is `in_progress` or `pending` and are discarded as soon as the payment gets a definite answer, leaving only the last four digits. Retries have no limit yet.
 
 #### Bank unavailable
 
@@ -119,15 +129,17 @@ The bank runs inside the gateway and picks its answer from the card number's las
 |---|---|
 | 1 | Declined |
 | 2 | Unavailable the first time the bank sees that card number (remembered in memory, so it fails once more after a restart), then authorized |
+| 3 | Charges the card, but the reply is lost the first time (the payment becomes pending); the retry gets "authorized" and the card is charged once |
+| 4 | Never receives the first attempt (no charge, no reply, so the payment becomes pending; remembered in the database, so a restart doesn't repeat it); the retry is authorized |
 | 6 | Authorized after a delay (`bank.slow-delay`, default `2s`), to test a repeat that arrives while the original is processing |
 | any other | Authorized |
 
 ## End-to-end tests
 
-`postman/` holds a Postman collection (`payment-gateway.postman_collection.json`) with a `Payments` folder that checks `POST /payments` and `GET /payments/{id}` against a running gateway, plus two environments (`local` and `staging`). It is not part of the Gradle test commands.
+`postman/` holds a Postman collection (`payment-gateway.postman_collection.json`) with the folders `Payments`, `Request keys` and `Pending payments`, which check `POST /payments` and `GET /payments/{id}` against a running gateway, plus two environments (`local` and `staging`). It is not part of the Gradle test commands.
 
 1. Start the gateway (see Run) and import the collection and both environment files into Postman.
 2. Select an environment and set its `baseUrl`, for example `http://localhost:8080`.
 3. Run the collection with the Collection Runner, in order. Every `pm.test` names the acceptance criterion it checks.
 
-No API deletes payments, so each run generates its own merchant IDs and never sees another run's data. The collection needs no secrets yet.
+The `Pending payments` folder waits 7 seconds for the automatic retry, so keep `gateway.retry.interval` at its default 5 seconds or shorter. No API deletes payments, so each run generates its own merchant IDs and never sees another run's data. The collection needs no secrets yet.

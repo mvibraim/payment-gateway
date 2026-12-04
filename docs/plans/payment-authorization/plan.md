@@ -163,7 +163,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `docs: describe stored card data and in_progress status`
 
 ### S14: Count only bank errors as failed retries
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** BR-015, BR-016, FR-010, FR-011; AC-022
 - **Depends on:** none
 - **Branch:** `fix/payment-authorization-s14-narrow-retry-catch`

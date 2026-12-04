@@ -151,7 +151,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `test: wait long enough for automatic retries in Postman`
 
 ### S13: Fix the stale docs
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** BR-005, BR-013
 - **Depends on:** none
 - **Branch:** `docs/payment-authorization-s13-stale-docs`

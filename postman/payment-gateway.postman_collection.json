@@ -1577,6 +1577,181 @@
               ]
             }
           }
+        },
+        {
+          "name": "Submit payment the bank never answers (card ending in 5)",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A fresh key per run, so a rerun never repeats an earlier run's payments.",
+                  "const run = Date.now().toString(36) + Math.random().toString(36).slice(2, 8);",
+                  "pm.collectionVariables.set('keyUnresolved', 'e2e-unresolved-' + run);",
+                  "pm.collectionVariables.set('expiryMonth', 12);",
+                  "pm.collectionVariables.set('expiryYear', new Date().getUTCFullYear() + 2);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('AC-011: returns 202 and a pending payment, never declined', function () {",
+                  "  pm.response.to.have.status(202);",
+                  "  pm.expect(json.status).to.eql('pending');",
+                  "});",
+                  "pm.collectionVariables.set('unresolvedId', json.id);",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include('4242424242424245');",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyUnresolved}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424245\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Unresolved after 10 automatic retries",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// 10 automatic retries take 10 x gateway.retry.interval (5 seconds by default): pause 60 seconds. Raise it if you set a longer interval.",
+                  "setTimeout(function () {}, 60000);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AC-011: unresolved, never declined', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(pm.response.json().status).to.eql('unresolved');",
+                  "});",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include('4242424242424245');",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "GET",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments/{{unresolvedId}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments",
+                "{{unresolvedId}}"
+              ]
+            }
+          }
+        },
+        {
+          "name": "Repeat the key after the payment is unresolved",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "const json = pm.response.json();",
+                  "pm.test('AC-011: the repeat returns 200 and the same unresolved payment, never declined', function () {",
+                  "  pm.response.to.have.status(200);",
+                  "  pm.expect(json.id).to.eql(pm.collectionVariables.get('unresolvedId'));",
+                  "  pm.expect(json.status).to.eql('unresolved');",
+                  "});",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include('4242424242424245');",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyUnresolved}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"4242424242424245\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
         }
       ]
     }

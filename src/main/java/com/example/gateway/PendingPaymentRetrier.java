@@ -12,7 +12,7 @@ import org.springframework.stereotype.Component;
 
 /**
  * Re-sends pending payments to the bank as the same request, at a fixed interval, until it gives a definite answer
- * (FR-009, FR-010, NFR-003, ADR-0005). The state lives in the database, so retries resume after a restart (FR-012): at
+ * or the 10th retry fails and the payment becomes unresolved (FR-009 to FR-011, NFR-003, ADR-0005). The state lives in the database, so retries resume after a restart (FR-012): at
  * startup, the job turns a payment left {@code in_progress} by a stopped process into a pending one. The bank is called
  * with no transaction and no connection held (ADR-0002).
  */
@@ -21,6 +21,9 @@ import org.springframework.stereotype.Component;
 class PendingPaymentRetrier {
 
     private static final Logger LOG = LoggerFactory.getLogger(PendingPaymentRetrier.class);
+
+    /** Automatic retries after the original attempt, so 11 bank requests in all (FR-010, FR-011, A-016). */
+    static final int MAX_RETRIES = 10;
 
     private final Bank bank;
     private final PaymentRepository payments;
@@ -51,8 +54,12 @@ class PendingPaymentRetrier {
                 BankResult result = bank.charge(due.id(), due.cardNumber(), due.amount(), due.currency());
                 payments.finishAfterRetry(due.id(), result.name().toLowerCase());
             } catch (BankNoReplyException | BankUnavailableException e) {
-                // Still no definite answer: count the retry and try again later (FR-010).
-                payments.retryFailed(due.id(), Instant.now(clock).plus(interval));
+                // Still no definite answer (BR-002: never a decline). After the 10th retry, give up (FR-011).
+                if (due.retries() + 1 >= MAX_RETRIES) {
+                    payments.markUnresolved(due.id());
+                } else {
+                    payments.retryFailed(due.id(), Instant.now(clock).plus(interval));
+                }
             }
         }
     }

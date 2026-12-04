@@ -85,7 +85,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `feat: protect payments against duplicate requests`
 
 ### S06: Bank unavailable
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** FR-008, BR-002, BR-011 (unavailable part); AC-007
 - **Depends on:** S05
 - **Branch:** `feat/payment-authorization-s06-bank-unavailable`

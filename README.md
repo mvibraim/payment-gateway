@@ -83,6 +83,10 @@ The key is matched through a fingerprint, an HMAC-SHA256 of the card number, exp
 
 The schema is applied with `CREATE TABLE IF NOT EXISTS` and has no migrations, so a database file created before request keys existed lacks the new `payments` columns: delete `data/` once.
 
+#### Bank unavailable
+
+If the bank can't be reached (the request never arrived, nothing was charged), the payment is deleted and the gateway returns `503 {"error": "bank_unavailable"}`. This is a failure you can retry, not a decline, and the key isn't used up: send the same request with the same key again and it reaches the bank and is charged once.
+
 #### Validation
 
 A payment is valid only if all of these hold:
@@ -114,6 +118,7 @@ The bank runs inside the gateway and picks its answer from the card number's las
 | Last digit | Outcome |
 |---|---|
 | 1 | Declined |
+| 2 | Unavailable the first time the bank sees that card number (remembered in memory, so it fails once more after a restart), then authorized |
 | 6 | Authorized after a delay (`bank.slow-delay`, default `2s`), to test a repeat that arrives while the original is processing |
 | any other | Authorized |
 

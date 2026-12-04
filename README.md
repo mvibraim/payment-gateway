@@ -141,10 +141,10 @@ The bank runs inside the gateway and picks its answer from the card number's las
 
 ## End-to-end tests
 
-`postman/` holds a Postman collection (`payment-gateway.postman_collection.json`) with the folders `Payments`, `Request keys` and `Pending payments` (which also covers unresolved payments, and waits about a minute for the retries), which check `POST /payments` and `GET /payments/{id}` against a running gateway, plus two environments (`local` and `staging`). It is not part of the Gradle test commands.
+`postman/` holds a Postman collection (`payment-gateway.postman_collection.json`) with the folders `Payments`, `Request keys` and `Pending payments` (which also covers unresolved payments, and waits over a minute for the retries), which check `POST /payments` and `GET /payments/{id}` against a running gateway, plus two environments (`local` and `staging`). It is not part of the Gradle test commands.
 
 1. Start the gateway (see Run) and import the collection and both environment files into Postman.
 2. Select an environment and set its `baseUrl`, for example `http://localhost:8080`.
 3. Run the collection with the Collection Runner, in order. Every `pm.test` names the acceptance criterion it checks.
 
-The `Pending payments` folder waits 7 seconds for the automatic retry, so keep `gateway.retry.interval` at its default 5 seconds or shorter. No API deletes payments, so each run generates its own merchant IDs and never sees another run's data. The collection needs no secrets yet.
+The `Pending payments` folder waits 12 seconds for a single automatic retry and 75 seconds for the 10 retries. The waits are 2 x interval plus a margin, so keep `gateway.retry.interval` at its default 5 seconds or shorter. No API deletes payments, so each run generates its own merchant IDs and never sees another run's data. The collection needs no secrets yet.

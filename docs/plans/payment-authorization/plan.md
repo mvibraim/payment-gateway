@@ -142,7 +142,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Commit:** `fix: treat unexpected bank errors as an unknown outcome`
 
 ### S12: Make the Postman retry waits reliable
-- **Status:** `NOT STARTED`
+- **Status:** `DONE`
 - **Covers:** AC-008, AC-009, AC-011
 - **Depends on:** none
 - **Branch:** `test/payment-authorization-s12-postman-retry-waits`

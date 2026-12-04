@@ -11,7 +11,8 @@ import org.springframework.stereotype.Component;
 /**
  * HMAC-SHA256 of the card number, expiry, amount and currency, keyed by {@code gateway.fingerprint-secret}
  * (ADR-0005). Two requests have "the same details" when their fingerprints match; the CVV isn't included (BR-014).
- * The fingerprint is stored instead of the card number, which is not kept (BR-005).
+ * The fingerprint is how request keys are matched; the full card number is stored only until the payment is final
+ * (BR-013, ADR-0005), and only the last four digits are ever returned (BR-005).
  */
 @Component
 class RequestFingerprint {

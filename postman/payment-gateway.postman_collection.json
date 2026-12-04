@@ -1492,8 +1492,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// Wait for the gateway's automatic retry (gateway.retry.interval, 5 seconds by default) with a pause of 7 seconds. Raise it if you set a longer interval.",
-                  "setTimeout(function () {}, 7000);"
+                  "// Wait for the gateway's automatic retry (gateway.retry.interval, 5 seconds by default) with a pause of 12 seconds (due 5 s after submit, picked up at the first poll after that: 5 to 10 s). Raise it if you set a longer interval.",
+                  "setTimeout(function () {}, 12000);"
                 ]
               }
             },
@@ -1654,8 +1654,8 @@
               "script": {
                 "type": "text/javascript",
                 "exec": [
-                  "// 10 automatic retries take 10 x gateway.retry.interval (5 seconds by default): pause 60 seconds. Raise it if you set a longer interval.",
-                  "setTimeout(function () {}, 60000);"
+                  "// 10 automatic retries take up to about 55 seconds at the default 5-second gateway.retry.interval (2 x interval per retry at most): pause 75 seconds. Raise it if you set a longer interval.",
+                  "setTimeout(function () {}, 75000);"
                 ]
               }
             },

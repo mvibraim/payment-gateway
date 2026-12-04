@@ -1,4 +1,4 @@
-# Payment gateway
+# Payment Gateway
 
 A Java 25 / Spring Boot JSON HTTP API that authorizes payments against a simulated bank, storing data in a SQLite file. See `docs/specs/payment-authorization.md` and `docs/plans/payment-authorization/plan.md`.
 

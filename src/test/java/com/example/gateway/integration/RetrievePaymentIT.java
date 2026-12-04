@@ -45,6 +45,7 @@ class RetrievePaymentIT {
 				{"cardNumber":"%s","expiryMonth":12,"expiryYear":2030,"cvv":"123","amount":5000,"currency":"USD"}
 				""".formatted(cardNumber);
         return mvc.perform(post("/payments")
+                        .header("Idempotency-Key", UUID.randomUUID().toString())
                         .header("X-Merchant-Id", merchant)
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(body))

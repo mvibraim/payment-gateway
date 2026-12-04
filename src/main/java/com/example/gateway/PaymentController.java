@@ -26,13 +26,17 @@ class PaymentController {
     @PostMapping("/payments")
     ResponseEntity<Payment> submit(
             @RequestHeader(value = "X-Merchant-Id", required = false) String merchantId,
+            @RequestHeader(value = PaymentValidator.REQUEST_KEY_HEADER, required = false) String requestKey,
             @RequestBody PaymentRequest request) {
         requireMerchant(merchantId);
-        List<FieldError> errors = validator.validate(request);
+        List<FieldError> errors = validator.validate(request, requestKey);
         if (!errors.isEmpty()) {
             throw new ValidationException(errors);
         }
-        return ResponseEntity.status(HttpStatus.CREATED).body(service.submit(merchantId, request));
+        PaymentService.Outcome outcome = service.submit(merchantId, requestKey, request);
+        // A repeat of a known key returns the existing payment with 200 (FR-005); a new payment is 201.
+        return ResponseEntity.status(outcome.created() ? HttpStatus.CREATED : HttpStatus.OK)
+                .body(outcome.payment());
     }
 
     @GetMapping("/payments/{id}")

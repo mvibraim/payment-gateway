@@ -7,16 +7,27 @@ import java.util.List;
 import java.util.Set;
 import org.springframework.stereotype.Component;
 
-/** Validation rules of BR-008 and BR-012. Reports every failure, not just the first. */
+/** Validation rules of BR-008, BR-012 and FR-013. Reports every failure, not just the first. */
 @Component
 public class PaymentValidator {
 
     private static final Set<String> CURRENCIES = Set.of("USD", "EUR", "GBP");
 
+    static final String REQUEST_KEY_HEADER = "Idempotency-Key";
+    private static final int MAX_REQUEST_KEY_LENGTH = 255;
+
     private final Clock clock;
 
     public PaymentValidator(Clock clock) {
         this.clock = clock;
+    }
+
+    /** Validates the body fields and the request key together, reporting every failure (FR-004, FR-013). */
+    public List<FieldError> validate(PaymentRequest request, String idempotencyKey) {
+        List<FieldError> errors = new ArrayList<>();
+        validateRequestKey(idempotencyKey, errors);
+        errors.addAll(validate(request));
+        return errors;
     }
 
     public List<FieldError> validate(PaymentRequest request) {
@@ -27,6 +38,14 @@ public class PaymentValidator {
         validateAmount(request.amount(), errors);
         validateCurrency(request.currency(), errors);
         return errors;
+    }
+
+    private static void validateRequestKey(String key, List<FieldError> errors) {
+        if (key == null) {
+            errors.add(new FieldError(REQUEST_KEY_HEADER, "is required"));
+        } else if (key.isBlank() || key.length() > MAX_REQUEST_KEY_LENGTH) {
+            errors.add(new FieldError(REQUEST_KEY_HEADER, "must be 1 to 255 characters"));
+        }
     }
 
     private static void validateCardNumber(String cardNumber, List<FieldError> errors) {

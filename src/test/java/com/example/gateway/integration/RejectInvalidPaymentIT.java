@@ -9,6 +9,7 @@ import java.nio.file.Path;
 import java.time.Clock;
 import java.time.Instant;
 import java.time.ZoneOffset;
+import java.util.UUID;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
@@ -58,6 +59,7 @@ class RejectInvalidPaymentIT {
 
     private ResultActions submit(String json) throws Exception {
         return mvc.perform(post("/payments")
+                .header("Idempotency-Key", UUID.randomUUID().toString())
                 .header("X-Merchant-Id", "m-1")
                 .contentType(MediaType.APPLICATION_JSON)
                 .content(json));

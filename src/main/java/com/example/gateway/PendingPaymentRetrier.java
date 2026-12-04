@@ -18,7 +18,8 @@ import org.springframework.stereotype.Component;
  * applied and before the web server and the scheduler start, a payment left {@code in_progress} by a stopped process
  * becomes pending. The job itself polls only {@code pending} rows, so it never sends a live {@code in_progress}
  * payment to the bank a second time (BR-001). The bank is called with no transaction and no connection held
- * (ADR-0002).
+ * (ADR-0002). Only an error from the bank call counts as a failed retry (BR-015); if storing the bank's definite
+ * answer fails, the payment stays pending and is sent again at the next poll without counting (BR-016, ADR-0004).
  */
 @Component
 @EnableScheduling
@@ -48,9 +49,9 @@ class PendingPaymentRetrier implements SmartInitializingSingleton {
     @Scheduled(fixedDelayString = "${gateway.retry.interval:5s}")
     void retryDuePayments() {
         for (PaymentRepository.Due due : payments.findDue(Instant.now(clock))) {
+            BankResult result;
             try {
-                BankResult result = bank.charge(due.id(), due.cardNumber(), due.amount(), due.currency());
-                payments.finishAfterRetry(due.id(), result.name().toLowerCase());
+                result = bank.charge(due.id(), due.cardNumber(), due.amount(), due.currency());
             } catch (RuntimeException e) {
                 // No definite answer (BR-002: never a decline): no reply, unavailable, or an unexpected error (BR-015),
                 // which counts against this payment only. After the 10th retry, give up (FR-011).
@@ -62,6 +63,17 @@ class PendingPaymentRetrier implements SmartInitializingSingleton {
                 } else {
                     payments.retryFailed(due.id(), Instant.now(clock).plus(interval));
                 }
+                continue;
+            }
+            try {
+                payments.finishAfterRetry(due.id(), result.name().toLowerCase());
+            } catch (RuntimeException e) {
+                // BR-016: the bank answered, so this isn't a failed retry. The payment stays pending and due, and the
+                // next poll sends the same request again; the bank's repeat recognition charges it at most once.
+                LOG.error(
+                        "Could not store the bank's answer for payment {}: {}",
+                        due.id(),
+                        e.getClass().getName());
             }
         }
     }

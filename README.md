@@ -65,7 +65,7 @@ Headers: `X-Merchant-Id` (required; a missing or blank value returns `400 {"erro
  "card": {"last4": "4240", "expiryMonth": 12, "expiryYear": 2030}}
 ```
 
-`status` is `authorized`, `declined`, `pending` or `unresolved` (see Pending payments and Unresolved payments). A new payment returns `201`, or `202` if it is pending. The full card number and CVV are never returned.
+`status` is `authorized`, `declined`, `pending` or `unresolved` (see Pending payments and Unresolved payments). `GET /payments/{id}` can also return `in_progress` while the first bank call is still running. A new payment returns `201`, or `202` if it is pending. Only the last four digits of the card and its expiry are ever returned; the full card number and CVV never are.
 
 #### Request keys
 
@@ -81,7 +81,7 @@ The payment is recorded as `in_progress` before the bank is called, so a key is 
 
 A repeat of a pending payment returns `200` with the same payment and `status` `pending`; it doesn't contact the bank.
 
-The key is matched through a fingerprint, an HMAC-SHA256 of the card number, expiry, amount and currency keyed by `gateway.fingerprint-secret`, so the card number isn't stored. The default secret is for local runs only; set your own elsewhere, for example `--gateway.fingerprint-secret=...`.
+The key is matched through a fingerprint, an HMAC-SHA256 of the card number, expiry, amount and currency keyed by `gateway.fingerprint-secret`, so the fingerprint, not the card number, is what matches keys. The full card number and CVV are stored only until the payment is final (a definite answer or `unresolved`), then cleared, leaving the last four digits. The default secret is for local runs only; set your own elsewhere, for example `--gateway.fingerprint-secret=...`.
 
 The schema is applied with `CREATE TABLE IF NOT EXISTS` and has no migrations, so a database file created before request keys or pending payments existed lacks the new `payments` columns (`request_key`, `fingerprint`, `card_number`, `cvv`, `retries`, `next_attempt_at`): delete `data/` once.
 

@@ -21,7 +21,8 @@ class PaymentService {
     }
 
     /**
-     * Records the payment as {@code in_progress}, calls the bank, then sets its result (ADR-0005). The insert is the
+     * Records the payment as {@code in_progress}, calls the bank, then sets its result (ADR-0005). If the bank is
+     * unavailable the record is deleted and the exception propagates (FR-008, BR-011). The insert is the
      * only step that decides who owns the request key, so a duplicate never reaches the bank (BR-001, FR-007). The
      * bank call is outside any transaction (ADR-0002).
      */
@@ -38,7 +39,13 @@ class PaymentService {
         if (!payments.insertIfKeyIsNew(recorded, merchantId, requestKey, fingerprint)) {
             return new Outcome(existing(merchantId, requestKey, fingerprint), false);
         }
-        BankResult result = bank.charge(id, number, request.amount(), request.currency());
+        BankResult result;
+        try {
+            result = bank.charge(id, number, request.amount(), request.currency());
+        } catch (BankUnavailableException e) {
+            payments.delete(id); // BR-011: no record, so the key stays free for a retry (FR-008)
+            throw e;
+        }
         String status = result.name().toLowerCase();
         payments.updateStatus(id, status);
         return new Outcome(new Payment(id, status, recorded.amount(), recorded.currency(), recorded.card()), true);

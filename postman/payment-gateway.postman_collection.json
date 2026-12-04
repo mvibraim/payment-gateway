@@ -1179,6 +1179,126 @@
               "raw": "{\n  \"cardNumber\": \"4242424242424240\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"12\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
             }
           }
+        },
+        {
+          "name": "Bank unavailable returns a retryable 503",
+          "event": [
+            {
+              "listen": "prerequest",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "// A card ending in 2 is unavailable only the first time the bank sees it, so each run needs a card number it has never seen.",
+                  "pm.collectionVariables.set('keyU', 'e2e-key-' + Date.now().toString(36) + Math.random().toString(36).slice(2, 8));",
+                  "const digits = Array.from({ length: 15 }, () => Math.floor(Math.random() * 10)).join('');",
+                  "pm.collectionVariables.set('unavailableCard', digits + '2');",
+                  "pm.collectionVariables.set('expiryMonth', 12);",
+                  "pm.collectionVariables.set('expiryYear', new Date().getUTCFullYear() + 2);"
+                ]
+              }
+            },
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AC-007: an unavailable bank returns 503 bank_unavailable, not a decline', function () {",
+                  "  pm.response.to.have.status(503);",
+                  "  pm.expect(pm.response.json().error).to.eql('bank_unavailable');",
+                  "});",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include(pm.collectionVariables.get('unavailableCard'));",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyU}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"{{unavailableCard}}\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
+        },
+        {
+          "name": "Retry with the same key after the bank is available",
+          "event": [
+            {
+              "listen": "test",
+              "script": {
+                "type": "text/javascript",
+                "exec": [
+                  "pm.test('AC-007: the retry with the same key is processed and authorized', function () {",
+                  "  pm.response.to.have.status(201);",
+                  "  pm.expect(pm.response.json().status).to.eql('authorized');",
+                  "});",
+                  "const text = pm.response.text();",
+                  "pm.test('AC-012: no full card number or CVV in the response', function () {",
+                  "  pm.expect(text).to.not.include(pm.collectionVariables.get('unavailableCard'));",
+                  "  pm.expect(text).to.not.include('\"cvv\"');",
+                  "  pm.expect(text).to.not.include('\"cardNumber\"');",
+                  "});"
+                ]
+              }
+            }
+          ],
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "X-Merchant-Id",
+                "value": "{{merchantId}}"
+              },
+              {
+                "key": "Idempotency-Key",
+                "value": "{{keyU}}"
+              },
+              {
+                "key": "Content-Type",
+                "value": "application/json"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/payments",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "payments"
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "{\n  \"cardNumber\": \"{{unavailableCard}}\",\n  \"expiryMonth\": {{expiryMonth}},\n  \"expiryYear\": {{expiryYear}},\n  \"cvv\": \"737\",\n  \"amount\": 5000,\n  \"currency\": \"USD\"\n}"
+            }
+          }
         }
       ]
     }

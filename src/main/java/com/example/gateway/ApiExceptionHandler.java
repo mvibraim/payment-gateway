@@ -32,6 +32,11 @@ class ApiExceptionHandler {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error", "in_progress"));
     }
 
+    @ExceptionHandler(BankUnavailableException.class)
+    ResponseEntity<Map<String, String>> bankUnavailable() {
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE).body(Map.of("error", "bank_unavailable"));
+    }
+
     @ExceptionHandler(ValidationException.class)
     ResponseEntity<Map<String, List<FieldError>>> invalid(ValidationException e) {
         return ResponseEntity.unprocessableContent().body(Map.of("errors", e.errors()));

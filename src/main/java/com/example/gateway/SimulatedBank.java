@@ -1,15 +1,18 @@
 package com.example.gateway;
 
 import java.time.Duration;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.ConcurrentHashMap;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Component;
 
 /**
- * In-process simulated bank (ADR-0004). The card number's last digit picks the outcome: 1 is declined and
- * 6 is authorized after the delay {@code bank.slow-delay}, and anything else is authorized. Requests are recorded by payment ID so a repeat returns the original result
- * without charging again.
+ * In-process simulated bank (ADR-0004). The card number's last digit picks the outcome: 1 is declined, 2 is
+ * unavailable the first time the bank sees the card number (kept in memory only) and authorized afterwards, 6 is
+ * authorized after the delay {@code bank.slow-delay}, and anything else is authorized. Requests are recorded by
+ * payment ID so a repeat returns the original result without charging again. An unavailable bank records nothing.
  */
 @Component
 public class SimulatedBank implements Bank {
@@ -17,6 +20,9 @@ public class SimulatedBank implements Bank {
     private final JdbcClient jdbc;
 
     private final Duration slowDelay;
+
+    /** Cards ending in 2 that the bank has already turned away once (ADR-0004: in memory, not stored). */
+    private final Set<String> turnedAway = ConcurrentHashMap.newKeySet();
 
     SimulatedBank(JdbcClient jdbc, @Value("${bank.slow-delay:2s}") Duration slowDelay) {
         this.jdbc = jdbc;
@@ -38,6 +44,9 @@ public class SimulatedBank implements Bank {
                 .orElse(null);
         if (previous != null) {
             return BankResult.valueOf(previous);
+        }
+        if (cardNumber.endsWith("2") && turnedAway.add(cardNumber)) {
+            throw new BankUnavailableException();
         }
         BankResult result = outcomeFor(cardNumber);
         if (cardNumber.endsWith("6")) {

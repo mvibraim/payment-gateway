@@ -55,6 +55,10 @@ class PaymentRepository {
                 .update();
     }
 
+    void delete(UUID id) {
+        jdbc.sql("DELETE FROM payments WHERE id = ?").param(id.toString()).update();
+    }
+
     Optional<Keyed> findByKey(String merchantId, String requestKey) {
         return jdbc.sql("""
 				SELECT id, status, amount, currency, last4, expiry_month, expiry_year, fingerprint

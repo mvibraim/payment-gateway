@@ -1,6 +1,6 @@
 # Plan: payment-authorization
 
-Approved: 2026-12-01 at commit `37b4328be0dd06d6df66611fdb76c9b9034baad7`
+Approved: 2026-12-04 at commit `bbc4f9c58eb5a90de30d93ea753418ffec3e134f`
 Sources: `docs/specs/payment-authorization.md`
 Postman: `postman/payment-gateway.postman_collection.json`
 
@@ -15,7 +15,7 @@ All are created by S01. Run them from the repository root; in PowerShell use `.\
 - Build / lint: `./gradlew build` (created by S01): compiles with `-Xlint:all -Werror`, runs both suites and builds the jar.
 
 ## Requirements
-Spec items are linked by ID from `docs/specs/payment-authorization.md`. These items are added by this plan, approved by the engineer on 2026-11-23.
+Spec items are linked by ID from `docs/specs/payment-authorization.md`. These items are added by this plan, approved by the engineer on 2026-11-23; BR-015, AC-020 and AC-021 were approved on 2026-12-04 to close audit findings.
 
 | ID | Requirement, or Given / When / Then | Basis |
 |---|---|---|
@@ -24,12 +24,15 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 | BR-012 | A card is valid through the last day of its expiry month, judged in UTC. | ASSUMPTION |
 | BR-013 | The full card number is discarded at the same moment as the CVV, keeping only the last four digits. | ASSUMPTION |
 | BR-014 | "Same details" for a repeated key (FR-005, FR-006) means the same card number, expiry, amount and currency. The CVV isn't compared. | ASSUMPTION |
+| BR-015 | An exception from the bank call that is neither a definite answer nor "unavailable" is an unknown outcome: at submit the payment becomes pending, and in the retry job it counts as a failed retry for that payment only. | ASSUMPTION |
 | NFR-003 | Automatic retries run at a fixed, configurable interval, 5 seconds by default (answers spec Q-002). | ASSUMPTION |
 | AC-015 | FR-012: Given a pending payment, or one left in progress by a crash, when the gateway starts on that database, then automatic retries continue within the limit and the payment reaches the bank's result, charged once. | ASSUMPTION |
 | AC-016 | FR-013: Given a payment request with no request key and a 2-digit CVV, when it is submitted, then both failures are reported and nothing is sent to the bank. | ASSUMPTION |
 | AC-017 | BR-012: Given today is 2026-11-23 (UTC), when payments are submitted, then one expiring 11/2026 is accepted and one expiring 10/2026 is rejected. | ASSUMPTION |
 | AC-018 | BR-006, BR-013: Given a payment that got a definite answer or became unresolved, when its stored record is read, then it holds no full card number and no CVV, only the last four digits. | ASSUMPTION |
 | AC-019 | BR-014: Given an authorized payment submitted with key K, when the same details are submitted again with key K but a different CVV, then the original payment is returned and the bank isn't contacted. | ASSUMPTION |
+| AC-020 | BR-015, BR-002: Given a bank that throws an unexpected error for card X, when X is submitted, then the response is 202 `pending`, never 500 or `declined`; while X keeps failing, a pending card ending in 4 submitted after it still becomes `authorized`, and X becomes `unresolved` after 10 automatic retries (11 bank calls) with its card data cleared. | ASSUMPTION |
+| AC-021 | BR-001, FR-012: Given a payment that is `in_progress` while its first bank call runs, when the retry job polls, then that payment isn't sent to the bank. | ASSUMPTION |
 
 ## Decisions
 - [ADR-0001: Java, Spring Boot and the Gradle wrapper, with separate unit and integration suites](../../adr/0001-java-spring-boot-gradle.md), new
@@ -120,6 +123,42 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - **Extra checks:** the collection and both environment files parse as JSON (the collection isn't run).
 - **Commit:** `test: add Postman end-to-end collection for payments`
 
+### S10: Resume payments before accepting requests
+- **Status:** `NOT STARTED`
+- **Covers:** FR-012, BR-001; AC-015, AC-021
+- **Depends on:** none
+- **Branch:** `fix/payment-authorization-s10-startup-resume`
+- **Scope:** Added on 2026-12-04 for the audit findings on the startup race and the untested retry limit after a restart. Today `PendingPaymentRetrier.retryDuePayments` calls `resumeAtStartup` on its first poll, which Spring schedules only after the web server has started, so a live `in_progress` payment can be turned pending and sent to the bank a second time. `PendingPaymentRetrier` implements `SmartInitializingSingleton` and calls `payments.resumeAtStartup` in `afterSingletonsInstantiated()`, which runs after the schema initializer and before the web server and scheduler start; remove the `resumed` flag and the resume call from `retryDuePayments`, so the job only polls `pending` rows (ADR-0005 unchanged). Update the class Javadoc (FR-012, ADR-0005). New integration test for AC-021: with `gateway.retry.interval=50ms`, insert an `in_progress` row (card ending in 0) into the running application, wait several polls, assert it is still `in_progress` and `bank_requests` has no row for it. New `RestartRetryIT` case for "within the same 10-retry limit" (AC-015): seed a `pending` card ending in 5 with `retries = 9`, restart, assert it becomes `unresolved` with `retries = 10`, exactly one bank request was attempted after the restart, and `card_number` and `cvv` are NULL. Docs: none (the README's restart description stays accurate). Postman: none.
+- **Extra checks:** Manual restart smoke test: run the jar with a long `gateway.retry.interval`, submit a card ending in 4, stop the gateway, start it again and see the payment become `authorized` (also closes that part of the audit's Extra-checks finding).
+- **Commit:** `fix: resume left-over payments before accepting requests`
+
+### S11: Treat an unexpected bank error as an unknown outcome
+- **Status:** `NOT STARTED`
+- **Covers:** FR-007, FR-010, FR-011, BR-002, BR-006, BR-015; AC-020
+- **Depends on:** S10 (both change `PendingPaymentRetrier`)
+- **Branch:** `fix/payment-authorization-s11-unexpected-bank-errors`
+- **Scope:** Added on 2026-12-04 for the audit finding on unexpected exceptions. Today an exception from `bank.charge` other than `BankUnavailableException` or `BankNoReplyException` leaves the payment `in_progress` until a restart (every repeat gets `409 in_progress`, the CVV stays stored), and in the retry job it aborts the cycle, so the same payment comes first every time and blocks the rest. In `PaymentService.submit`, catch `RuntimeException` from `bank.charge`, log it with the payment ID only (never card data), call `markPending` and return 202 `pending` (BR-015, BR-002). In `PendingPaymentRetrier.retryDuePayments`, catch `RuntimeException` per payment, log it and count it as a failed retry (`retryFailed`, or `markUnresolved` after the 10th, FR-011). New integration test for AC-020: `@Import` a `@TestConfiguration` with a `@Primary` `Bank` that wraps `SimulatedBank`, always throws `IllegalStateException` for one card number and counts its calls; short `gateway.retry.interval`. Docs: one sentence in README "Pending payments": an unexpected bank error is also treated as an unknown outcome. Postman: none (the simulated bank can't produce this error).
+- **Extra checks:** none
+- **Commit:** `fix: treat unexpected bank errors as an unknown outcome`
+
+### S12: Make the Postman retry waits reliable
+- **Status:** `NOT STARTED`
+- **Covers:** AC-008, AC-009, AC-011
+- **Depends on:** none
+- **Branch:** `test/payment-authorization-s12-postman-retry-waits`
+- **Scope:** Added on 2026-12-04 for the audit finding on Postman timing. A pending payment is due 5 s after submit and the fixed-delay job picks it up at its first poll after that, 5 to 10 s after submit; 10 retries take up to about 55 s. In `postman/payment-gateway.postman_collection.json`, raise every single-retry `setTimeout` (before `Lost reply: authorized after the automatic retry` and any other single-retry check) from 7000 to 12000 ms, and the one before `Unresolved after 10 automatic retries` from 60000 to 75000 ms. Docs: README "End-to-end tests" (`README.md:150`): the waits are 2 x interval plus a margin, so keep `gateway.retry.interval` at 5 s or shorter.
+- **Extra checks:** the collection parses as JSON; the engineer runs the `Pending payments` folder against a gateway at the default interval.
+- **Commit:** `test: wait long enough for automatic retries in Postman`
+
+### S13: Fix the stale docs
+- **Status:** `NOT STARTED`
+- **Covers:** BR-005, BR-013
+- **Depends on:** none
+- **Branch:** `docs/payment-authorization-s13-stale-docs`
+- **Scope:** Added on 2026-12-04 for the audit finding on stale docs. `README.md:68`: add `in_progress` to the statuses, returned by `GET /payments/{id}` while the first bank call runs (ADR-0003). `README.md:84` and the `RequestFingerprint` Javadoc: the fingerprint is how keys are matched; the full card number is stored only until the payment is final (BR-013, ADR-0005), and only the last four digits are returned (BR-005). `CLAUDE.md` is also stale but is the engineer's to update. Postman: none.
+- **Extra checks:** none
+- **Commit:** `docs: describe stored card data and in_progress status`
+
 ## Risks
 - SQLite with one connection: a bank call made inside a transaction or while holding the connection would block every other request (ADR-0002). S05's concurrency test catches it.
 - Timing-based tests (slow bank, retries) can be flaky. Tests use short configured intervals and generous Awaitility timeouts.
@@ -130,3 +169,7 @@ Spec items are linked by ID from `docs/specs/payment-authorization.md`. These it
 - The simulated bank remembers "unavailable once" only in memory, so a card ending in 2 fails once more after a restart (simulator only).
 - `in_progress` is a status the spec doesn't name; it reuses FR-007's "in progress" wording for a payment retrieved while its first bank call is under way.
 - The old branch `docs/plan-payment-authorization` from PR #2 (merged) still exists locally but no longer on `origin`, and the old local branch `feat/payment-authorization` holds an unmerged setup commit from the removed plan, which this plan supersedes.
+- S10 relies on `afterSingletonsInstantiated()` running after the SQL schema initializer; if it didn't, startup on a fresh database would fail, which every integration test would catch.
+- S11 catches `RuntimeException` around the bank call, so a programming error there shows up as a pending payment rather than a 500. The log line keeps it visible.
+- S12's 75 s wait makes a full Postman run slower.
+- Not covered by any task: the audit's Extra-checks finding (the engineer runs the S01 jar and S02 curl checks and records them in `verification.md`; S10's extra check covers the restart one) and the stale `CLAUDE.md`, which the engineer updates.

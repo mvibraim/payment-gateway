@@ -51,8 +51,12 @@ class PendingPaymentRetrier implements SmartInitializingSingleton {
             try {
                 BankResult result = bank.charge(due.id(), due.cardNumber(), due.amount(), due.currency());
                 payments.finishAfterRetry(due.id(), result.name().toLowerCase());
-            } catch (BankNoReplyException | BankUnavailableException e) {
-                // Still no definite answer (BR-002: never a decline). After the 10th retry, give up (FR-011).
+            } catch (RuntimeException e) {
+                // No definite answer (BR-002: never a decline): no reply, unavailable, or an unexpected error (BR-015),
+                // which counts against this payment only. After the 10th retry, give up (FR-011).
+                if (!(e instanceof BankNoReplyException || e instanceof BankUnavailableException)) {
+                    LOG.error("Unexpected bank error retrying payment {}", due.id(), e);
+                }
                 if (due.retries() + 1 >= MAX_RETRIES) {
                     payments.markUnresolved(due.id());
                 } else {
